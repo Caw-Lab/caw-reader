@@ -40,6 +40,22 @@ const I18N = {
     recStep2: (n) => 'In that transaction, the CawActions contract emitted an event (log index ' + n + ') holding the batch hash above. Find the bytes in the calldata whose keccak256 equals it.',
     recStep3: (i) => 'Read action ' + i + ' of that batch: sender, cawonce and the body bytes. The body is compressed with smltxt; caw-reader decodes it with the upstream statistics table after checking its SHA-256.',
     recRelated: 'Actions on this post', recNone: 'None recorded in this node\'s DB.',
+    arch: 'Archive copy',
+    archSide: (a) => a.ok + ' / ' + a.submissions + ' ok' + (a.pending ? ' · ' + a.pending + ' pending' : '') + (a.failed ? ' · ' + a.failed + ' FAILED' : '') + (a.unread ? ' · ' + a.unread + ' not read' : ''),
+    archSum: (a) => a.ok + ' of ' + a.submissions + ' submissions ok' + (a.pending ? ' · ' + a.pending + ' pending' : '') + (a.failed ? ' · ' + a.failed + ' FAILED' : '') + (a.unread ? ' · ' + a.unread + ' not read' : ''),
+    recArch: 'Copy on the replication chain', recArchSub: 'Submission', recArchStatus: 'Status', recArchCp: 'Checkpoint',
+    recArchPos: (i, n) => 'Action ' + i + ' of ' + n, recArchMatch: 'Compared with this reader',
+    recArchNone: 'Not in a submission yet. Only full checkpoints of 32 actions are submitted, so the latest actions are not in the archive until their checkpoint fills and is submitted.',
+    recArchNote: 'The archive has no post time and no transaction on the source chain. Its record is the transaction on the replication chain, the submission, the checkpoint and the position in it.',
+    matches: { equal: 'Same bytes as this reader read from the source chain', differs: 'DIFFERS from what this reader read', not_read: 'Not read yet by this reader', ambiguous: 'This reader marked it ambiguous; the archive holds the one that was applied' },
+    statusNames: { PENDING: 'PENDING (not final: it can be challenged until it is finalized)', FINALIZED: 'FINALIZED', SLASHED: 'SLASHED (shown to be wrong)' },
+    titleArchive: 'Copy on the replication chain (CawActionsArchive)',
+    archLead: 'Each submission is read once from the replication chain and checked the same way as the archive-check command: against the checkpoint hashes on the source chain (CawActions), and action by action against what this reader read.',
+    archPoints: ['Only actions that were applied are in it; rejected or skipped actions are not.', 'Only full checkpoints of 32 actions: the last partial one and anything not submitted yet are missing. After its challenge period, anyone can finalize a submission (finalizeSubmission); until then it stays PENDING.', 'There is no post time and no transaction on the source chain.', 'A PENDING submission is not final.'],
+    archCols: ['Submission', 'Checkpoints', 'Status', 'Checks', 'Actions equal', 'Transaction'],
+    verdicts: { ok: 'ok', failed: 'FAILED', partial: 'partly compared', unread: 'not read' },
+    archActions: (a) => fmt(a.matched) + ' of ' + fmt(a.actions) + ' actions equal' + (a.notRead ? ', ' + fmt(a.notRead) + ' not read yet' : '') + (a.differs ? ', ' + fmt(a.differs) + ' DIFFER' : '') + ', up to checkpoint ' + a.lastCheckpoint,
+    archLast: (d) => 'Last pass ' + d, archErr: 'Last interruption: ',
     kinds: { like: 'LIKE', unlike: 'UNLIKE', recaw: 'RECAW', tip: 'TIP', vote: 'VOTE', hide_caw: 'HIDE' },
     voteFor: (v) => 'option ' + v, tipAmount: (v) => v + ' CAW',
     userPosts: 'Posts', userFollowers: 'Followers', userFollowing: 'Following', userL1: 'Name on L1', userMinted: 'Minted in block',
@@ -111,6 +127,22 @@ const I18N = {
     recStep2: (n) => 'そのトランザクションの中で、CawActions コントラクトが上のバッチのハッシュを含むイベント（ログ番号 ' + n + '）を出しています。calldata の中から、keccak256 がこれと一致するバイト列を探します。',
     recStep3: (i) => 'そのバッチの ' + i + ' 件目の行動を読みます（送信者・cawonce・本文のバイト）。本文は smltxt で圧縮されていて、caw-reader は SHA-256 を照合した上流の統計表で解読しています。',
     recRelated: 'この投稿への行動', recNone: 'このノードの DB には記録がありません。',
+    arch: 'アーカイブの写し',
+    archSide: (a) => a.ok + ' / ' + a.submissions + ' 一致' + (a.pending ? ' · 未確定 ' + a.pending : '') + (a.failed ? ' · 不一致 ' + a.failed : '') + (a.unread ? ' · 読めず ' + a.unread : ''),
+    archSum: (a) => a.submissions + '件の送信中 ' + a.ok + '件一致' + (a.pending ? ' · 未確定 ' + a.pending : '') + (a.failed ? ' · 不一致 ' + a.failed : '') + (a.unread ? ' · 読めず ' + a.unread : ''),
+    recArch: '複製用チェーン上の写し', recArchSub: '送信', recArchStatus: '状態', recArchCp: 'チェックポイント',
+    recArchPos: (i, n) => n + '件中 ' + i + '件目', recArchMatch: 'この reader との照合',
+    recArchNone: 'まだどの送信にも入っていません。送信されるのは32件ごとに埋まったチェックポイントだけなので、新しい行動は、そのチェックポイントが埋まって送信されるまでアーカイブにありません。',
+    recArchNote: 'アーカイブには投稿の時刻も、元のチェーンの取引もありません。記録は、複製用チェーンの取引・送信・チェックポイント・その中の位置です。',
+    matches: { equal: 'この reader が元のチェーンから読んだものと同じバイト', differs: 'この reader が読んだものと違う', not_read: 'この reader がまだ読んでいない', ambiguous: 'この reader では判別できなかった行動。アーカイブには実際に適用された方が入っている' },
+    statusNames: { PENDING: 'PENDING(未確定。確定するまでは異議を出せる)', FINALIZED: 'FINALIZED(確定)', SLASHED: 'SLASHED(誤りと示された)' },
+    titleArchive: '複製用チェーン上の写し(CawActionsArchive)',
+    archLead: '各送信を複製用チェーンから1回だけ読み、archive-check コマンドと同じ照合をしています。元のチェーン(CawActions)のチェックポイントのハッシュとの照合と、この reader が読んだ行動との1件ずつの照合です。',
+    archPoints: ['入っているのは適用された行動だけです。受理されなかった行動やスキップされた行動は入りません。', '入っているのは32件ごとに埋まったチェックポイントだけです。最後の端数と、まだ送信されていない分はありません。送信は、異議を出せる期間が過ぎたあと、誰かが確定の処理(finalizeSubmission)を呼ぶまで PENDING のままです。', '投稿の時刻も、元のチェーンの取引もありません。', 'PENDING の送信は、まだ確定していません。'],
+    archCols: ['送信', 'チェックポイント', '状態', '照合', '一致した行動', '取引'],
+    verdicts: { ok: '一致', failed: '不一致', partial: '一部のみ照合', unread: '読めず' },
+    archActions: (a) => fmt(a.actions) + '件の行動中 ' + fmt(a.matched) + '件一致' + (a.notRead ? '、未読 ' + fmt(a.notRead) : '') + (a.differs ? '、不一致 ' + fmt(a.differs) : '') + '、チェックポイント ' + a.lastCheckpoint + ' まで',
+    archLast: (d) => '最後の照合 ' + d, archErr: '最後の中断: ',
     kinds: { like: 'いいね', unlike: 'いいね取消', recaw: 'RECAW', tip: 'チップ', vote: '投票', hide_caw: '非表示' },
     voteFor: (v) => '選択肢 ' + v, tipAmount: (v) => v + ' CAW',
     userPosts: '投稿', userFollowers: 'フォロワー', userFollowing: 'フォロー中', userL1: 'L1 での名前', userMinted: 'ミントしたブロック',
@@ -151,7 +183,15 @@ const I18N = {
   },
 };
 const LOCALES = { en: 'en-US', ja: 'ja-JP' };
-const CHAINS = { 84532: { name: 'Base Sepolia', explorer: 'https://sepolia.basescan.org/tx/' }, 8453: { name: 'Base', explorer: 'https://basescan.org/tx/' } };
+const CHAINS = { 84532: { name: 'Base Sepolia', explorer: 'https://sepolia.basescan.org/tx/' }, 8453: { name: 'Base', explorer: 'https://basescan.org/tx/' },
+  421614: { name: 'Arbitrum Sepolia', explorer: 'https://sepolia.arbiscan.io/tx/' }, 42161: { name: 'Arbitrum One', explorer: 'https://arbiscan.io/tx/' } };
+// A transaction hash with a link to the explorer of its chain (when the chain is known)
+function txWithLink(chainId, hash, label) {
+  const out = [el('span', 'mono', hash)];
+  const info = CHAINS[chainId];
+  if (info && hash) { const a = link(info.explorer + hash, null, label); a.target = '_blank'; a.rel = 'noopener noreferrer'; const sm = el('small'); sm.append(a); out.push(sm); }
+  return out;
+}
 
 // The choice is kept in this browser only. Storage can be unavailable, so failures fall back to the browser language
 function savedLang() {
@@ -265,7 +305,7 @@ function renderPost(a, { open = false } = {}) {
       const d = await api('/api/posts/' + a.senderId + '/' + a.cawonce);
       box.textContent = '';
       if (!d) { box.append(el('p', 'mut', T().notFound)); return; }
-      box.append(...renderReceipt({ ...d.post, receipt: d.receipt, related: d.related }));
+      box.append(...renderReceipt({ ...d.post, receipt: d.receipt, archive: d.archive, related: d.related }));
     } catch (e) { loaded = false; box.textContent = ''; box.append(el('p', 'mut', T().loadErr + e.message)); }
   };
   btn.addEventListener('click', toggle);
@@ -335,6 +375,28 @@ function renderReceipt(p) {
   how.append(ol);
   out.push(how);
 
+  // Where the action is in the copy on the replication chain (only when this reader keeps that copy)
+  if (status?.archive) {
+    const ac = status.archive.chain;
+    const part = el('div', 'part');
+    part.append(el('h3', null, t.recArch));
+    if (!p.archive?.length) part.append(el('p', 'mut', t.recArchNone));
+    for (const x of p.archive ?? []) {
+      const d2 = el('dl', 'rows');
+      if (ac) row(d2, t.recChain, (CHAINS[ac.chainId]?.name ? CHAINS[ac.chainId].name + ' ' : '') + '(' + ac.chainId + ')');
+      if (ac) row(d2, t.recContract, el('span', 'mono', ac.address));
+      row(d2, t.recArchSub, '#' + x.submissionId);
+      row(d2, t.recArchStatus, t.statusNames[x.statusName] ?? x.statusName);
+      row(d2, t.recArchCp, String(x.checkpoint), el('small', null, t.recArchPos(x.indexInCheckpoint + 1, x.checkpointSize)));
+      row(d2, t.recTx, ...txWithLink(ac?.chainId, x.tx, t.recExplorer));
+      const mm = el('span', x.match === 'differs' ? 'bad' : null, t.matches[x.match] ?? x.match);
+      row(d2, t.recArchMatch, mm);
+      part.append(d2);
+    }
+    if (p.archive?.length) part.append(el('p', 'mut', t.recArchNote));
+    out.push(part);
+  }
+
   const rel = el('div', 'part');
   rel.append(el('h3', null, t.recRelated));
   if (!p.related.length) rel.append(el('p', 'mut', t.recNone));
@@ -350,6 +412,52 @@ function renderReceipt(p) {
   out.push(rel);
   out.push(link('#/post/' + p.senderId + '/' + p.cawonce, 'perma', t.receiptPerma + ' →'));
   return out;
+}
+
+function renderArchive(d) {
+  const t = T();
+  const sec = el('section', 'sec');
+  sec.append(el('h3', null, t.titleArchive), el('p', 'mut', t.archLead));
+  const ul = el('ul');
+  for (const x of t.archPoints) ul.append(el('li', 'mut', x));
+  sec.append(ul);
+  const s = d.summary;
+  if (s) {
+    sec.append(el('p', null, t.archSum(s) + (s.actions ? ' · ' + t.archActions(s) : '')));
+    const info = [];
+    if (s.lastOk) info.push(t.archLast(new Date(s.lastOk).toLocaleString(LOCALES[lang])));
+    if (info.length) sec.append(el('p', 'mut', info.join(' · ')));
+    if (s.lastError) sec.append(el('div', 'err', t.archErr + s.lastError));
+  }
+  const wrap = el('div', 'tbl');
+  const tbl = el('table');
+  const hr = el('tr');
+  for (const c of t.archCols) hr.append(el('th', null, c));
+  tbl.append(hr);
+  const chainId = s?.chain?.chainId;
+  for (const x of d.items) {
+    const tr = el('tr');
+    tr.append(el('td', null, '#' + x.id));
+    tr.append(el('td', null, x.startCheckpoint == null ? '-' : x.startCheckpoint + '-' + x.endCheckpoint));
+    tr.append(el('td', null, x.statusName ?? '-'));
+    const v = el('td', x.verdict === 'failed' ? 'bad' : null, t.verdicts[x.verdict] ?? x.verdict);
+    if (x.note) v.title = x.note;
+    else if (x.checks?.length) v.title = x.checks.map((c) => (c.ok === true ? 'ok ' : c.ok === false ? 'FAILED ' : 'skipped ') + c.name + ': ' + c.detail).join('\n');
+    tr.append(v);
+    tr.append(el('td', null, x.actions ? fmt(x.matched) + ' / ' + fmt(x.actions) : '-'));
+    const txc = el('td');
+    if (x.tx) {
+      const info = CHAINS[chainId];
+      const label = x.tx.slice(0, 10) + '…';
+      if (info) { const a = link(info.explorer + x.tx, null, label); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = x.tx; txc.append(a); }
+      else { const sp = el('span', null, label); sp.title = x.tx; txc.append(sp); }
+    } else txc.textContent = '-';
+    tr.append(txc);
+    tbl.append(tr);
+  }
+  wrap.append(tbl);
+  sec.append(wrap);
+  return sec;
 }
 
 function renderUser(u) {
@@ -538,6 +646,8 @@ async function showStatus() {
   $('head').textContent = fmt(s.headSeen);
   $('table').textContent = s.bodyTable === 'loaded' ? t.tableLoaded : t.tableNone;
   $('other').textContent = fmt(s.other_parsed) + ' / ' + fmt(s.other_total);
+  $('arch-dt').hidden = $('arch').hidden = !s.archive;
+  $('arch').textContent = s.archive ? t.archSide(s.archive) : '-';
   const state = $('state');
   if (s.lastOk) { state.textContent = t.lastPass(new Date(s.lastOk).toLocaleString(LOCALES[lang])); state.className = 'state'; }
   else if (s.nextBlock == null) { state.textContent = t.notRead; state.className = 'state idle'; }
@@ -605,6 +715,11 @@ async function render() {
     else if (r.name === 'actions') { setHead(t.titleActions, t.newest); await startList('/api/actions', renderAct, t.noActions); }
     else if (r.name === 'review') {
       setHead(t.titleStatus, t.newest);
+      if (status?.archive) {
+        const ar = await api('/api/archive?limit=500');
+        if (id !== renderId) return;
+        if (ar) $('feed').append(renderArchive(ar));
+      }
       const a = await api('/api/anomalies?limit=100');
       if (!a.items.length) $('feed').append(el('div', 'empty', t.noReview));
       for (const x of a.items) $('feed').append(renderAnomaly(x));

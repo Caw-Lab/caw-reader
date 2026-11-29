@@ -11,6 +11,8 @@ import { getMeta } from './db.mjs';
 import { readBody } from './smltxt.mjs';
 import { makeStats } from './other.mjs';
 import { makeAuthority } from './authority.mjs';
+import { archiveSummary } from './archive-index.mjs';
+import { CHECKPOINT_SIZE, STATUS_NAMES } from './archive.mjs';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const STATIC = {
@@ -102,6 +104,11 @@ export function makeApi(db, getDecoder, getAuthority = null) {
       WHERE b.block_time >= ?`),
     byType: db.prepare(`SELECT a.type, a.status, COUNT(*) AS n FROM batches b JOIN actions a ON a.batch_id = b.id
       WHERE b.block_time >= ? GROUP BY a.type, a.status`),
+    // Where an action is in the copy on the replication chain (CawActionsArchive)
+    archiveOf: db.prepare(`SELECT x.pos, x.match, s.id, s.network_id, s.start_cp, s.status, s.finalized_at, s.tx_hash, s.block_number, s.verdict
+      FROM archive_actions x JOIN archive_submissions s ON s.id = x.submission_id
+      WHERE x.sender_id = ? AND x.cawonce = ? ORDER BY s.id LIMIT 5`),
+    archiveList: db.prepare('SELECT * FROM archive_submissions ORDER BY id DESC LIMIT ?'),
   };
 
   const stats = makeStats(db);
@@ -154,8 +161,20 @@ export function makeApi(db, getDecoder, getAuthority = null) {
         lastOk: Number(getMeta(db, 'last_ok')) || null, lastError: getMeta(db, 'last_error'),
         bodyTable: getDecoder() ? 'loaded' : 'unavailable',
         chain: JSON.parse(getMeta(db, 'fingerprint') ?? 'null'),
+        archive: archiveSummary(db),
         ...q.counts.get(),
       };
+    }
+    if (path === '/api/archive') {
+      const limit = intParam(params.get('limit'), 100, 1, 500);
+      if (limit == null) return { error: 'bad_param', status: 400 };
+      return { summary: archiveSummary(db), items: q.archiveList.all(limit).map((x) => ({
+        id: x.id, networkId: x.network_id, startCheckpoint: x.start_cp, endCheckpoint: x.end_cp,
+        status: x.status, statusName: x.status == null ? null : (STATUS_NAMES[x.status] ?? 'status ' + x.status), finalizedAt: x.finalized_at,
+        tx: x.tx_hash, block: x.block_number, verdict: x.verdict, actions: x.action_count,
+        matched: x.matched, differs: x.differs, notRead: x.not_read, ambiguous: x.ambiguous,
+        checks: x.checks ? JSON.parse(x.checks) : [], note: x.note, checkedAt: x.checked_at,
+      })) };
     }
     if (path === '/api/authority') {
       // Read from the chain by the server (shared and cached), so the browser never calls an RPC
@@ -190,6 +209,12 @@ export function makeApi(db, getDecoder, getAuthority = null) {
       return { post: toJson(r),
         receipt: { logIndex: r.log_index, contract: r.contract, kind: r.kind, validatorId: r.validator_id, batchHash: r.batch_hash,
           batchSize: r.action_count, indexInBatch: r.idx, resolved: !!r.resolved, bodyBytes: new Uint8Array(r.text).length },
+        archive: q.archiveOf.all(sender, cawonce).map((x) => ({
+          submissionId: x.id, networkId: x.network_id, position: x.pos,
+          checkpoint: x.start_cp + Math.floor(x.pos / CHECKPOINT_SIZE), indexInCheckpoint: x.pos % CHECKPOINT_SIZE, checkpointSize: CHECKPOINT_SIZE,
+          status: x.status, statusName: STATUS_NAMES[x.status] ?? ('status ' + x.status), finalizedAt: x.finalized_at,
+          tx: x.tx_hash, block: x.block_number, match: x.match, verdict: x.verdict,
+        })),
         related };
     }
     const limit = intParam(params.get('limit'), 50, 1, 100);

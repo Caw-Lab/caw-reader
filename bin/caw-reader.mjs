@@ -8,6 +8,7 @@
 //   node bin/caw-reader.mjs serve      [--config config.json]   serve the UI and API without reading
 //   node bin/caw-reader.mjs status     [--config config.json]   show the DB state
 //   node bin/caw-reader.mjs archive-check [--submission N] [--config config.json]   check CawActionsArchive submissions against the chain and this reader's data
+//   node bin/caw-reader.mjs archive-sync  [--config config.json]   copy the CawActionsArchive submissions into the DB once (what run does in the background) and exit
 //   node bin/caw-reader.mjs diagnose   [--config config.json]   measure raw eth_getLogs responses of the RPC at several range widths
 
 import { loadConfig, fingerprint } from '../src/config.mjs';
@@ -17,6 +18,7 @@ import { syncOnce, refreshNames, refreshL1Names, runLoop, EVENTS } from '../src/
 import { startServer } from '../src/server.mjs';
 import { existsSync } from 'node:fs';
 import { makeArchiveSource, verifySubmission, redactUrls, STATUS_NAMES } from '../src/archive.mjs';
+import { runArchiveLoop, syncArchive, archiveSummary } from '../src/archive-index.mjs';
 import { loadTable, smlMakeDecoder } from '../src/smltxt.mjs';
 
 const args = process.argv.slice(2);
@@ -25,7 +27,7 @@ const ci = args.indexOf('--config');
 const configPath = ci >= 0 ? args[ci + 1] : 'config.json';
 
 function usage() {
-  console.log('Usage: node bin/caw-reader.mjs <find-start|sync|run|serve|status|diagnose|archive-check> [--config config.json]');
+  console.log('Usage: node bin/caw-reader.mjs <find-start|sync|run|serve|status|diagnose|archive-check|archive-sync> [--config config.json]');
   process.exit(2);
 }
 
@@ -232,6 +234,28 @@ async function main() {
   const db = openDb(cfg.db);
   checkFingerprint(db, fingerprint(cfg));
 
+  if (cmd === 'archive-sync') {
+    if (!cfg.cawArchive) throw new Error('archive-sync needs "cawArchive" in the config (rpcUrl and address of CawActionsArchive)');
+    const { setMeta } = await import('../src/db.mjs');
+    setMeta(db, 'archive_chain', JSON.stringify({ chainId: cfg.cawArchive.chainId, address: cfg.cawArchive.address }));
+    const source = makeArchiveSource(cfg);
+    try {
+      for (;;) {
+        const r = await syncArchive(db, source);
+        for (const x of r.stored) console.log('Submission ' + x.id + ': ' + x.verdict + ' (' + x.matched + ' of ' + x.actions + ' actions equal this reader'
+          + (x.notRead ? ', ' + x.notRead + ' not read yet' : '') + (x.differs ? ', ' + x.differs + ' DIFFER' : '') + (x.ambiguous ? ', ' + x.ambiguous + ' ambiguous' : '') + ')');
+        if (r.unread.length) console.log('Not read (will be tried again next time): ' + r.unread.join(', '));
+        if (r.statusChanged) console.log('Status changes: ' + r.statusChanged);
+        if (!r.more) break;
+      }
+    } catch (e) { throw new Error(redactUrls(describeError(e))); }
+    setMeta(db, 'archive_last_ok', Date.now());
+    const sum = archiveSummary(db, { maxAgeMs: 0 });
+    console.log(JSON.stringify(sum, null, 2));
+    process.exitCode = sum && (sum.failed || sum.unread) ? 1 : 0;
+    return;
+  }
+
   if (cmd === 'status') {
     const { makeApi } = await import('../src/server.mjs');
     const st = makeApi(db, () => null)('/api/status', new URLSearchParams());
@@ -262,6 +286,11 @@ async function main() {
     await startServer(db, cfg, dec.get);
     console.log('UI: http://' + cfg.listen.host + ':' + cfg.listen.port + '/');
     if (cmd === 'run') {
+      if (cfg.cawArchive && cfg.cawArchive.pollMinutes > 0) {
+        // In the background: its errors are recorded and retried, and never stop the main reading loop
+        console.log('Copying CawActionsArchive submissions every ' + cfg.cawArchive.pollMinutes + ' min (' + cfg.cawArchive.address + ', chain ' + cfg.cawArchive.chainId + ')');
+        runArchiveLoop(db, cfg, { log: (m) => console.log(m) }).catch((e) => console.log('Archive copy stopped: ' + redactUrls(describeError(e))));
+      }
       console.log('Starting to read (next from ' + (getMeta(db, 'next_block') ?? cfg.startBlock) + '). Stop with Ctrl+C');
       await runLoop(db, chain, cfg, { onRange: progressPrinter(), getDecoder: dec.get });
     }

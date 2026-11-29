@@ -64,6 +64,8 @@ export async function loadConfig(path) {
       rpcUrl: String(c.cawArchive.rpcUrl ?? ''),
       chainId: int(c.cawArchive.chainId ?? 421614, 'cawArchive.chainId', 1, 2 ** 40),
       address: addr(c.cawArchive.address, 'cawArchive.address', true),
+      // How often `run` reads new submissions into the database (0 = never; archive-check still works)
+      pollMinutes: int(c.cawArchive.pollMinutes ?? 15, 'cawArchive.pollMinutes', 0, 1440),
     } : null,
     l1RpcUrl: c.l1RpcUrl ? String(c.l1RpcUrl) : null,
     l1ChainId: int(c.l1ChainId, 'l1ChainId', 1, 2 ** 40),

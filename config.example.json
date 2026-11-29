@@ -8,7 +8,8 @@
   "cawArchive": {
     "rpcUrl": "https://arbitrum-sepolia-rpc.publicnode.com",
     "chainId": 421614,
-    "address": "0x3B526a24a740F8FD5Ed9688E109414Ec10786B8D"
+    "address": "0x3B526a24a740F8FD5Ed9688E109414Ec10786B8D",
+    "pollMinutes": 15
   },
   "l1RpcUrl": "https://ethereum-sepolia-rpc.publicnode.com",
   "l1ChainId": 11155111,
