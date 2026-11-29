@@ -109,15 +109,16 @@ Comparison with the database of node2 (tencawffee.com, a CAW full node) on 2026-
 
 | Path | Contents |
 | --- | --- |
-| `/api/status` | Read position, counts, numbers of unresolved and review items, statistics table state, and the chain and contracts the database was built from |
+| `/api/status` | Read position, counts, numbers of unresolved and review items, statistics table state, the chain and contracts the database was built from, and a summary of the archive copy (`archive`, null when there is none) |
 | `/api/posts?limit=50&before=<seq>` | Accepted posts (newest first) |
-| `/api/posts/<senderId>/<cawonce>` | One post with its receipt: block, transaction, log index, signature path, validator, position in the batch, batch hash, body size, and the likes, RECAWs, tips and votes pointing at it |
+| `/api/posts/<senderId>/<cawonce>` | One post with its receipt: block, transaction, log index, signature path, validator, position in the batch, batch hash, body size, where it is in the archive copy (`archive`: submission, status, checkpoint, position, transaction on the replication chain, comparison), and the likes, RECAWs, tips and votes pointing at it |
 | `/api/actions?limit=50&before=<seq>` | All actions (with status) |
 | `/api/users?q=<text>` | Accounts whose name starts with the text (`@` optional), or the account with that number (`13` or `#13`); up to 20 |
 | `/api/users/<tokenId>` | Name, owner, follow counts, number of posts, profile fields |
 | `/api/users/<tokenId>/posts` | Posts by that name |
 | `/api/stats?days=30` | Per UTC day over the last 1 to 365 days: posts, accepted and not accepted actions, active accounts, tips; and counts by action type. The result is reused for one minute |
 | `/api/anomalies` | Items recorded for review |
+| `/api/archive?limit=100` | The archive copy: one row per CawActionsArchive submission (newest first) with its checkpoints, status, transaction, the result of each check, and how many of its actions equal this reader's rows |
 | `/api/authority` | Who holds each admin-only power in the CAW contracts, read by the server from the L1 and L2 RPCs at one pinned block per chain (see below). One reading is shared for up to 10 minutes |
 
 ## Authority and Signatures tabs (2026-11-18)
@@ -157,6 +158,19 @@ What it does not compare: the other direction. An action that this reader stored
 What it cannot show: actions that were not applied (rejected, or skipped by a ZK batch) are not in the archive; the actions after the last submitted checkpoint are not in any submission yet; and times and Base transactions are not in the archive. The checkpoint hashes are read from the source chain, so the comparison with it can only be done while that chain answers.
 
 The transaction of a submission is found from its time (`finalizedAt` minus the challenge period) and a narrow `eth_getLogs` range around the estimated block, because public RPCs refuse wide ranges. A full run reads a few dozen blocks' logs and one `eth_call` per checkpoint.
+
+### The archive copy in the page
+
+When `cawArchive` is set, `run` also copies the submissions into the database in the background, every `cawArchive.pollMinutes` minutes (default 15; 0 turns it off, and `archive-check` still works). Each submission is fetched and checked once, with the same code as `archive-check`. After that, only the status of a PENDING submission is read again (one `eth_call`), and actions this reader had not read yet are compared again from the stored bytes, without the network. Up to 10 new submissions are fetched per pass. A submission that could not be read is recorded as `unread` and tried again at the next pass. Errors in this part are recorded and never stop the main reading loop.
+
+The page shows:
+
+- the Status tab: every submission with its checkpoints, status, result and the number of equal actions, and the points the archive cannot show (above);
+- each post's receipt: the submission, its status, the checkpoint and the position in it, and the transaction on the replication chain, with the comparison against what this reader read. A post that is not in a submission yet says so.
+
+`node bin/caw-reader.mjs archive-sync --config config.json` does the same copy once and exits (it prints a summary; exit code 1 when a submission failed or could not be read).
+
+Nothing here reads the archive in place of the source chain yet. Using it as a fallback source when the source chain cannot be read is the next step (issue #1, step 2).
 
 ## Not done yet
 

@@ -294,5 +294,5 @@ export async function verifySubmission(source, sub, db) {
   } else {
     checks.push(check('actions vs this reader', null, db ? 'not checked: the shape check failed' : 'not checked: no database of this reader'));
   }
-  return { sub, call: { tx: call.tx, block: call.block }, checks, comparison: cmp, ok: checks.every((c) => c.ok !== false) };
+  return { sub, call: { tx: call.tx, block: call.block }, packed: call.packed, checks, comparison: cmp, ok: checks.every((c) => c.ok !== false) };
 }

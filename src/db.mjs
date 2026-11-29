@@ -103,6 +103,47 @@ CREATE INDEX IF NOT EXISTS actions_target ON actions (receiver_id, receiver_cawo
 CREATE INDEX IF NOT EXISTS batches_time ON batches (block_time);
 CREATE INDEX IF NOT EXISTS users_name ON users (name);
 
+-- Copy of the actions on the replication chain (CawActionsArchive), one row per submission.
+-- verdict: 'ok' every check passed and every action equals this reader's row; 'failed' a check failed or an action differs;
+-- 'partial' the chain checks passed but some actions are not read yet by this reader; 'unread' the submission could not be read.
+CREATE TABLE IF NOT EXISTS archive_submissions (
+  id INTEGER PRIMARY KEY,          -- submissionId
+  network_id INTEGER,
+  start_cp INTEGER,
+  end_cp INTEGER,
+  status INTEGER,                  -- 0 PENDING, 1 FINALIZED, 2 SLASHED, as last read
+  finalized_at INTEGER,
+  tx_hash TEXT,
+  block_number INTEGER,
+  chain_ok INTEGER NOT NULL DEFAULT 0, -- 1 = every check against the two chains passed
+  checks TEXT,                     -- JSON: [{ name, ok, detail }]
+  action_count INTEGER NOT NULL DEFAULT 0,
+  matched INTEGER NOT NULL DEFAULT 0,
+  differs INTEGER NOT NULL DEFAULT 0,
+  not_read INTEGER NOT NULL DEFAULT 0,
+  ambiguous INTEGER NOT NULL DEFAULT 0,
+  verdict TEXT NOT NULL,
+  note TEXT,
+  checked_at INTEGER NOT NULL
+);
+
+-- One row per action of a submission. pos is the position in the submission (checkpoint = start_cp + pos / 32).
+-- slice is the action's bytes as the archive holds them. match is against this reader's accepted row with the same
+-- (sender_id, cawonce): 'equal' | 'differs' | 'not_read' | 'ambiguous'
+CREATE TABLE IF NOT EXISTS archive_actions (
+  submission_id INTEGER NOT NULL REFERENCES archive_submissions(id),
+  pos INTEGER NOT NULL,
+  sender_id INTEGER NOT NULL,
+  cawonce INTEGER NOT NULL,
+  slice BLOB NOT NULL,
+  match TEXT NOT NULL,
+  PRIMARY KEY (submission_id, pos)
+);
+CREATE INDEX IF NOT EXISTS archive_submissions_pending ON archive_submissions (id) WHERE status = 0;
+CREATE INDEX IF NOT EXISTS archive_submissions_unread ON archive_submissions (id) WHERE verdict = 'unread';
+CREATE INDEX IF NOT EXISTS archive_actions_key ON archive_actions (sender_id, cawonce);
+CREATE INDEX IF NOT EXISTS archive_actions_not_read ON archive_actions (submission_id) WHERE match = 'not_read';
+
 -- Record of unexpected events (so that nothing is dropped silently)
 CREATE TABLE IF NOT EXISTS anomalies (
   id INTEGER PRIMARY KEY,
