@@ -124,8 +124,10 @@ export async function syncArchive(db, source, { maxNew = 10, at = nowSec } = {})
   const next = await source.nextSubmissionId();
 
   // Only PENDING submissions can still change; FINALIZED and SLASHED are final
+  // (one that cannot be read now is read again next pass; it does not stop the rest)
   for (const k of s.pending.all()) {
-    const sub = await source.submission(k.id);
+    let sub;
+    try { sub = await source.submission(k.id); } catch { continue; }
     if (sub.status !== k.status) { s.setStatus.run(sub.status, sub.finalizedAt, at(), k.id); out.statusChanged++; }
   }
 
@@ -142,7 +144,8 @@ export async function syncArchive(db, source, { maxNew = 10, at = nowSec } = {})
       out.unread.push(idNo);
     }
   }
-  out.more = todo.length > maxNew;
+  // Come back soon only while submissions are being read; after a failure, wait for the normal interval
+  out.more = todo.length > maxNew && out.unread.length === 0;
   out.rematched = rematchNotRead(db);
   return out;
 }

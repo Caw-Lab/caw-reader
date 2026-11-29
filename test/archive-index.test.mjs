@@ -221,3 +221,26 @@ test('Config: cawArchive.pollMinutes defaults to 15, 0 turns the copy off, and b
   await assert.rejects(loadConfig(write('c.json', archive({ pollMinutes: -1 }))), /pollMinutes/);
   await assert.rejects(loadConfig(write('d.json', archive({ pollMinutes: 1.5 }))), /pollMinutes/);
 });
+
+test('After a failure the next pass waits the normal interval, and a status that cannot be read does not stop the pass', async () => {
+  const subs = [];
+  let prev = '0x' + '00'.repeat(32);
+  for (let i = 1; i <= 12; i++) { const b = build({ id: i, startCp: i, cps: 1, entryHash: prev, base: (i - 1) * 32 }); subs.push(b); prev = b.last; }
+  const db = openDb(':memory:');
+  addActions(db, subs.flatMap((x) => x.list));
+  const fail = new Set(subs.map((x) => x.sub.id));
+  const src = fakeSource(subs, { failCall: fail });
+  const r = await syncArchive(db, src, { maxNew: 10 });
+  assert.equal(r.unread.length, 10);
+  assert.equal(r.more, false);
+
+  // the first two are stored; the status read of one of them fails on the next pass
+  fail.clear();
+  await syncArchive(db, src, { maxNew: 10 });
+  const orig = src.submission;
+  src.submission = async (idNo) => { if (idNo === 1) throw new Error('No response from RPC'); return orig(idNo); };
+  src.status.set(2, 1);
+  const r2 = await syncArchive(db, src, { maxNew: 10 });
+  assert.equal(r2.statusChanged, 1);
+  assert.equal(archiveSummary(db, { maxAgeMs: 0 }).ok, 12);
+});
