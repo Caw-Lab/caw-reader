@@ -7,6 +7,7 @@ import { openDb } from '../src/db.mjs';
 import { commitmentOf, foldChain, merkleRootOf, checkSubmission, compareWithDb, verifySubmission, sliceEnd, redactUrls, isTransient, withRetry, ZERO_HASH } from '../src/archive.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -242,6 +243,8 @@ test('withRetry retries rate limits and timeouts, not other errors', async () =>
 });
 
 // ---- the config key and the command ----
+// fileURLToPath, not URL.pathname: on Windows the pathname is /C:/..., which is not a directory spawnSync can use
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'caw-archive-'));
 const baseCfg = { cawActions: '0x73246104f57001EDC6d0659Fa37Afb672a76E763', ledger: '0x93593A023629EB84B389770d76A81C5f982F02a9' };
 const writeCfg = (name, extra) => { const f = join(tmp, name); writeFileSync(f, JSON.stringify({ ...baseCfg, ...extra })); return f; };
@@ -258,7 +261,7 @@ test('Config: cawArchive is optional, defaults the chain id, and is validated', 
 });
 
 test('Command: archive-check without cawArchive, or with a bad --submission, stops with exit code 1 and no network', () => {
-  const run = (cfgFile, ...more) => spawnSync(process.execPath, ['--no-warnings', 'bin/caw-reader.mjs', 'archive-check', '--config', cfgFile, ...more], { encoding: 'utf8', cwd: new URL('..', import.meta.url).pathname });
+  const run = (cfgFile, ...more) => spawnSync(process.execPath, ['--no-warnings', 'bin/caw-reader.mjs', 'archive-check', '--config', cfgFile, ...more], { encoding: 'utf8', cwd: ROOT });
   const noArchive = run(writeCfg('g.json', {}));
   assert.equal(noArchive.status, 1);
   assert.match(noArchive.stderr, /cawArchive/);
@@ -269,7 +272,7 @@ test('Command: archive-check without cawArchive, or with a bad --submission, sto
 
 test('Command: an unreachable RPC is reported without the URL path and ends with exit code 1', () => {
   const f = writeCfg('i.json', { cawArchive: { rpcUrl: 'http://127.0.0.1:9/SECRETKEY999', address: '0x3B526a24a740F8FD5Ed9688E109414Ec10786B8D' }, db: join(tmp, 'none.sqlite') });
-  const r = spawnSync(process.execPath, ['--no-warnings', 'bin/caw-reader.mjs', 'archive-check', '--config', f], { encoding: 'utf8', cwd: new URL('..', import.meta.url).pathname, timeout: 120000 });
+  const r = spawnSync(process.execPath, ['--no-warnings', 'bin/caw-reader.mjs', 'archive-check', '--config', f], { encoding: 'utf8', cwd: ROOT, timeout: 120000 });
   assert.equal(r.status, 1);
   assert.ok(!(r.stdout + r.stderr).includes('SECRETKEY999'));
   rmSync(tmp, { recursive: true, force: true });
